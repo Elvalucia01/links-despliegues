@@ -66,10 +66,11 @@
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),10000);
     const headers={apikey:API_KEY,'x-client-info':'marzo-calendar:'+token,Accept:'application/json'};
-    if(body!==undefined){headers['Content-Type']='application/json';headers.Prefer='return=representation'}
+    if(body!==undefined){headers['Content-Type']='application/json';headers.Prefer='return=minimal'}
     try {
       const resp=await fetch(URL+query,{method,headers,body:body===undefined?undefined:JSON.stringify(body),cache:'no-store',referrerPolicy:'no-referrer',signal:controller.signal});
-      if(!resp.ok) throw new Error('Respuesta de guardado: '+resp.status);
+      if(!resp.ok){const err=new Error('Respuesta de guardado: '+resp.status);err.retryable=resp.status>=500||resp.status===408||resp.status===429;throw err}
+      if(resp.status===204)return null;
       return await resp.json();
     } finally {clearTimeout(timer)}
   }
@@ -89,9 +90,10 @@
         if(!pending.length){retryDelay=1500;setStatus('✓ Progreso guardado en la nube');return}
         const batch=pending.slice();
         const desired=apply(confirmed,batch);
-        const written=await api('PATCH','?revision=eq.'+Number(remote.revision)+'&select=state,revision',{state:desired});
-        if(!Array.isArray(written)||written.length!==1)continue; // another device saved first
-        confirmed=normal(written[0].state);
+        await api('PATCH','?revision=eq.'+Number(remote.revision),{state:desired});
+        const after=await api('GET','?select=state,revision&limit=2');
+        if(!Array.isArray(after)||after.length!==1||JSON.stringify(normal(after[0].state))!==JSON.stringify(desired))continue; // verify a committed write, retry against latest revision
+        confirmed=normal(after[0].state);
         pending.splice(0,batch.length);
         persist();emit();
         if(!pending.length){retryDelay=1500;setStatus('✓ Progreso guardado en la nube');return}
@@ -100,7 +102,7 @@
     }catch(err){
       console.warn('Sincronización del calendario:',err.message);
       setStatus(durable?'Guardado en este dispositivo · sincronización pendiente':'No se pudo guardar; conserva esta página abierta.');
-      scheduleRetry();
+      if(err.retryable!==false)scheduleRetry();
     }finally{busy=false}
   }
   function change(op){
