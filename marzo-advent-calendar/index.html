@@ -104,7 +104,6 @@
   .rv.on{opacity:1;translate:0 0}
   @media (prefers-reduced-motion:reduce){.rv{opacity:1;translate:none}}
   @media (prefers-reduced-motion:reduce){.gtop{transform:none}.tagbtn{opacity:1;transform:none}}
-  .progress-status{font:600 12px/1.5 system-ui,sans-serif;text-align:center;color:#765a38;margin:8px 0 0;min-height:19px}
   .cloud-status{font:500 12px/1.5 system-ui,sans-serif;text-align:center;color:var(--green2);margin:4px auto 12px;padding:0 6px;min-height:18px}
   .gift.visited .num{background:var(--green)}
   .gift.visited .num::after{content:"✓";font:700 12px system-ui,sans-serif;position:absolute;left:25px;bottom:-6px;background:#fff6dc;color:var(--green);border:1px solid var(--green);border-radius:50%;width:17px;height:17px;display:grid;place-items:center}
@@ -160,10 +159,9 @@
     <div class="tagrow"><button class="tagbtn" id="tagBtn" aria-label="Abrir las instrucciones"><img src="img/tag2.webp" alt=""><span>Léeme<small>instrucciones</small></span><img class="mz" src="img/marzo.webp" alt="Marzo"></button></div>
   </div>
   <p class="hint rv">Toca una cajita para abrirla</p>
-  <p class="progress-status rv" id="progressCount">0 de 12 cajitas abiertas</p>
   <div id="rows"></div>
   <button class="foot rv" id="rankBtn" aria-label="Ver el ranking"><img class="fstar" src="img/star.webp" alt=""><span class="ptxt">Ranking</span></button>
-  <p class="cloud-status rv" id="cloudStatus" role="status" aria-live="polite"></p>
+  <p class="cloud-status rv" id="cloudStatus" hidden role="status" aria-live="polite"></p>
 </main>
 
 <style>
@@ -294,7 +292,7 @@
     <div class="rank-heading"><h3>Por premio</h3><button class="rank-mode" id="editTreats" data-edit="treats">Ordenar</button></div>
     <p class="rank-description" id="treatRankDescription">Ordenado por estrellas.</p>
     <ol class="r-list" id="rList"></ol><button class="rank-reset" data-reset="treats" id="resetTreats" hidden>Volver al ranking automático</button>
-    <p class="cloud-status" id="rSync" role="status" aria-live="polite"></p>
+    <p class="cloud-status" id="rSync" hidden role="status" aria-live="polite"></p>
     <button class="m-close" id="rClose">Cerrar</button>
   </div>
 </dialog>
@@ -408,13 +406,15 @@ function drawStars(n,popTo){
 $('mStars').addEventListener('click',e=>{
   const b=e.target.closest('button'); if(!b) return; const n=$('mStars').dataset.n, v=+b.dataset.v;
   store.change({kind:'rate',n:Number(n),value:v}); RT=store.get().ratings; drawStars(n,true); drawMini(n); drawRank();
-  $('mMsg').textContent=v+' de 5 estrellas · '+lastStatus;
+  $('mMsg').textContent=scoreMessage(v,lastStatus);
 });
 Object.keys(all).forEach(drawMini);
 // Two independent rankings, initially calculated from the original stars. Optional manual ordering.
 const rank=$('rank');
 const editing={flavors:false,treats:false};
 let lastStatus='',lastSnapshot='',drag=null;
+const syncWarning=s=>/^✓ Progreso guardado|^Guardando progreso|^Conectando con el calendario/.test(s)?'':s;
+const scoreMessage=(v,s)=>v+' de 5 estrellas'+(s?' · '+s:'');
 const fmt=v=>v.toFixed(1).replace('.',',');
 function rankings(){
   const st=store.get(),seen=new Set(st.opened);
@@ -491,12 +491,11 @@ $('rankBtn').addEventListener('click',openRank);
 $('rClose').addEventListener('click',()=>rank.close());
 rank.addEventListener('click',e=>{if(e.target===rank) rank.close()});
 store.subscribe((st,status)=>{
-  RT=st.ratings;lastStatus=status;
-  $('cloudStatus').textContent=status;$('rSync').textContent=status;
-  $('progressCount').textContent=st.opened.length+' de 12 cajitas abiertas';
+  RT=st.ratings;lastStatus=syncWarning(status);
+  for(const id of ['cloudStatus','rSync']){const el=$(id);el.textContent=lastStatus;el.hidden=!lastStatus;}
   const n=Number($('mStars').dataset.n);
   if(dlg.open&&RT[n]){
-    $('mMsg').textContent=RT[n]+' de 5 estrellas · '+status;
+    $('mMsg').textContent=scoreMessage(RT[n],lastStatus);
     if(Number($('mStars').querySelector('[aria-checked="true"]')?.dataset.v)!==RT[n])drawStars(n,false);
   }
   const snapshot=JSON.stringify(st);
