@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><meta name="referrer" content="no-referrer"><title>Enlaces</title><script>
+(() => {
+  const match = location.hash.match(/^#m([A-Za-z0-9_-]{43})$/);
+  if (!match) return;
+  try {
+    const raw = atob(match[1].replace(/-/g, '+').replace(/_/g, '/') + '=');
+    if (raw.length !== 32) return;
+    const hex = Array.from(raw, c => c.charCodeAt(0).toString(16).padStart(2, '0')).join('');
+    location.replace('./marzo-advent-calendar/#k=' + hex);
+  } catch (_) {}
+})();
+</script></head><body><p>Abre el enlace personal completo que recibiste.</p></body></html>
