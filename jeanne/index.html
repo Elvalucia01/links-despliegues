@@ -10,7 +10,7 @@ html,body{height:100%}
 body{margin:0;background:#101c3a;color:#fff6e4;overflow:hidden;font:italic 500 20px/1.3 Fraunces,Georgia,serif;-webkit-tap-highlight-color:transparent}
 button{font:inherit;color:inherit}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
-</style></head><body>
+</style></head><body class="intro-pending">
 <style>
 #world{position:fixed;inset:0;overflow:hidden;transition:transform 1.5s cubic-bezier(.4,0,.2,1)}
 #world svg{position:absolute;inset:0;width:100%;height:100%;display:block}
@@ -47,12 +47,23 @@ button{font:inherit;color:inherit}
 .go #say{opacity:0}.go #woof{visibility:hidden}.go #bhead,.go #jaw,.go #tongue{animation:none}.go #jaw,.go #tongue{transform:scaleY(.5)}
 .go #halo,.go #flag{animation:none;opacity:.6}.go #flag{opacity:1}.go #hint{opacity:0}
 .go #rays{visibility:hidden}.got #peek{visibility:hidden}
+.intro-pending #say,.intro-pending #woof,.intro-pending #hint{opacity:0;visibility:hidden}
+.intro-pending #bhead,.intro-pending #jaw,.intro-pending #tongue,.intro-pending #say,.intro-pending #woof{animation-play-state:paused}
+#sound-start{position:fixed;z-index:5;left:50%;bottom:max(4vh,22px);transform:translateX(-50%);border:1px solid #e9c880;background:#152342e8;color:#fff6e4;padding:10px 25px;border-radius:30px;min-height:48px;cursor:pointer;white-space:nowrap;box-shadow:0 6px 25px #101c3a50}
+#sound-start[hidden]{display:none}
+#sound-toggle{position:fixed;z-index:6;right:14px;top:max(14px,env(safe-area-inset-top));width:42px;height:42px;border-radius:50%;border:1px solid #fff6e465;background:#152342b8;display:grid;place-items:center;cursor:pointer;font-size:19px;font-style:normal}
+#sound-toggle[hidden]{display:none}
+#sound-start:focus-visible,#sound-toggle:focus-visible{outline:2px solid #ffd88a;outline-offset:3px}
 </style>
 <main id="world">
 <svg id="scene" viewBox="0 0 1600 1200" preserveAspectRatio="xMidYMid slice" role="group" aria-label="A snowy front porch at night, covered in Christmas lights, with a glowing mailbox"></svg>
 <canvas id="snow"></canvas>
 <p id="hint">Tap the mailbox</p>
 </main>
+<button type="button" id="sound-start">Tap to start ♫</button>
+<button type="button" id="sound-toggle" aria-label="Mute sound" aria-pressed="false" hidden>♫</button>
+<audio id="christmas-music" src="christmas.mp3" preload="auto" loop playsinline></audio>
+<audio id="dog-bark" src="bark.mp3" preload="auto" playsinline></audio>
 <style>
 #stage{position:fixed;inset:0;visibility:hidden;opacity:0;transition:opacity .7s,visibility 0s .7s;background:radial-gradient(circle at 50% 45%,rgba(58,22,34,.8),rgba(8,13,32,.93) 75%)}
 .on #stage{visibility:visible;opacity:1;transition:opacity .9s}
@@ -264,8 +275,30 @@ const open=async()=>{if(busy)return;busy=true;
  }else document.querySelectorAll('.part').forEach(p=>p.style.visibility='hidden');
  L.style.visibility='visible';root.classList.add('done');busy=false;q('again').focus({preventScroll:true})};
 const shut=async()=>{if(busy)return;busy=true;root.classList.remove('on','done');await wait(720);root.classList.remove('go','got');anims.forEach(a=>a.cancel());anims=[];L.style.visibility='';document.querySelectorAll('.part').forEach(p=>p.style.visibility='');busy=false;q('mail').focus({preventScroll:true})};
-q('mail').onclick=open;q('mail').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();open()}};
-q('courier').onclick=open;q('again').onclick=shut;
+const music=q('christmas-music'),bark=q('dog-bark'),startButton=q('sound-start'),soundButton=q('sound-toggle');
+let introStarted=false,introReady=false,queuedOpen=false,muted=false;
+const revealGreeting=()=>{if(introReady)return;introReady=true;root.classList.remove('intro-pending');startButton.hidden=true;soundButton.hidden=false;};
+const startIntro=()=>{
+ if(introStarted)return;
+ introStarted=true;
+ startButton.hidden=true;
+ soundButton.hidden=false;
+ music.play().catch(()=>{});
+ bark.currentTime=0;
+ bark.addEventListener('playing',revealGreeting,{once:true});
+ bark.play().catch(revealGreeting);
+ setTimeout(revealGreeting,500);
+};
+const openMail=()=>{
+ if(introReady){open();return}
+ startIntro();
+ if(!queuedOpen){queuedOpen=true;setTimeout(()=>{queuedOpen=false;open()},1800)}
+};
+startButton.onclick=startIntro;
+soundButton.onclick=()=>{muted=!muted;music.muted=muted;bark.muted=muted;soundButton.textContent=muted?'×♫':'♫';soundButton.setAttribute('aria-label',muted?'Unmute sound':'Mute sound');soundButton.setAttribute('aria-pressed',String(muted));if(!muted&&music.paused)music.play().catch(()=>{})};
+music.play().then(()=>{if(!introStarted)startIntro()}).catch(()=>{});
+q('mail').onclick=openMail;q('mail').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();openMail()}};
+q('courier').onclick=openMail;q('again').onclick=shut;
 
 // snowfall
 const cv=q('snow'),g=cv.getContext('2d');let fl=[],vw,vh;
